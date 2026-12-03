@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#315efb" />
+  <meta name="description" content="Sơ đồ lớp — quản lý chỗ ngồi trực quan: kéo thả, xáo trộn thông minh, quản lý học sinh, xuất file, PWA offline." />
+  <title>Sơ đồ lớp · 10A8</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <!-- Thư viện chỉ dùng khi xuất ảnh/PDF. App vẫn chạy offline. -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Bỏ qua tới sơ đồ lớp</a>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#workspace" aria-label="Sơ đồ lớp">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M20 20V10"/><path d="M2 10h20"/><path d="M5 6h14v4H5z"/><path d="M8 14h8v6H8z"/></svg>
+          </span>
+          <span><b>Sơ đồ lớp</b><small>Classroom planner</small></span>
+        </a>
+        <span id="viewOnlyBadge" class="view-only-badge" hidden>👁 Chỉ xem</span>
+
+        <div class="header-actions" role="toolbar" aria-label="Thao tác chính">
+          <button type="button" class="button button-ghost icon-button" id="undoBtn" title="Hoàn tác (Ctrl/Cmd + Z)" aria-label="Hoàn tác" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M20 20v-3a8 8 0 0 0-8-8H4"/></svg>
+          </button>
+          <button type="button" class="button button-ghost icon-button" id="redoBtn" title="Làm lại (Ctrl/Cmd + Y)" aria-label="Làm lại" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M4 20v-3a8 8 0 0 1 8-8h8"/></svg>
+          </button>
+          <button type="button" class="button button-ghost icon-button" id="historyBtn" title="Lịch sử thay đổi" aria-label="Mở lịch sử thay đổi" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+          </button>
+          <div class="theme-picker">
+            <button type="button" class="button button-ghost icon-button" id="themeToggle" title="Chọn giao diện" aria-label="Chọn giao diện" aria-haspopup="menu" aria-expanded="false">
+              <svg id="themeToggleIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.7 6.7 0 0 0 21 12.8Z"/></svg>
+            </button>
+            <div class="theme-menu" id="themeMenu" role="menu" hidden>
+              <p>GIAO DIỆN</p>
+              <button type="button" data-theme-choice="light" role="menuitemradio" aria-checked="true"><span class="theme-choice-icon">☀</span>Sáng<span class="theme-check">✓</span></button>
+              <button type="button" data-theme-choice="dark" role="menuitemradio" aria-checked="false"><span class="theme-choice-icon">☾</span>Tối<span class="theme-check">✓</span></button>
+            </div>
+          </div>
+          <button type="button" class="button button-ghost desktop-only" id="loadSeedBtn" title="Đọc lại dữ liệu từ latest.json">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5"/></svg>
+            Tải lại mẫu
+          </button>
+          <button type="button" class="button button-ghost desktop-only" id="shareBtn" title="Chia sẻ / QR / Chỉ xem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+            Chia sẻ
+          </button>
+          <button type="button" class="button button-primary" id="addStudentTopBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Thêm học sinh</span>
+          </button>
+        </div>
+      </div>
+      <!-- Toolbar nhóm chức năng: Sơ đồ · Học sinh · Chỉnh sửa · Xáo trộn · Lưu/Xuất · Cài đặt -->
+      <nav class="toolbar-groups" aria-label="Nhóm chức năng">
+        <div class="toolbar-group" role="group" aria-label="Nhóm Sơ đồ">
+          <span class="toolbar-group-label">Sơ đồ</span>
+          <button type="button" class="chip" id="chipLayoutBtn">Bố cục</button>
+          <button type="button" class="chip" id="chipCellTypeBtn">Loại ô</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Nhóm Học sinh">
+          <span class="toolbar-group-label">Học sinh</span>
+          <button type="button" class="chip" id="chipRosterBtn">Danh sách</button>
+          <button type="button" class="chip" id="chipAddBtn">Thêm</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Nhóm Chỉnh sửa">
+          <span class="toolbar-group-label">Chỉnh sửa</span>
+          <button type="button" class="chip" id="chipUndoBtn">Hoàn tác</button>
+          <button type="button" class="chip" id="chipRedoBtn">Làm lại</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Nhóm Xáo trộn">
+          <span class="toolbar-group-label">Xáo trộn</span>
+          <button type="button" class="chip chip-accent" id="chipShuffleBtn">Smart Randomize</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Nhóm Lưu và Xuất">
+          <span class="toolbar-group-label">Lưu/Xuất</span>
+          <button type="button" class="chip" id="chipImportBtn">Nhập</button>
+          <button type="button" class="chip" id="chipExportBtn">Xuất</button>
+          <button type="button" class="chip" id="chipPrintBtn">In</button>
+        </div>
+        <div class="toolbar-group" role="group" aria-label="Nhóm Cài đặt">
+          <span class="toolbar-group-label">Cài đặt</span>
+          <button type="button" class="chip" id="chipThemeBtn">Giao diện</button>
+          <button type="button" class="chip" id="chipViewBtn">Chỉ xem</button>
+        </div>
+      </nav>
+    </header>
+
+    <main class="dashboard" id="workspace">
+      <aside class="sidebar" aria-label="Điều khiển sơ đồ lớp">
+        <section class="side-card class-overview" id="layoutCard">
+          <div class="card-kicker">LỚP ĐANG MỞ</div>
+          <div class="class-name-row">
+            <label class="sr-only" for="className">Tên lớp</label>
+            <input id="className" class="class-name-input" type="text" value="10A8" maxlength="50" />
+            <button type="button" class="mini-edit" id="editClassBtn" aria-label="Sửa tên lớp" title="Sửa tên lớp">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+          <p id="layoutDescription" class="class-description">6 hàng · 8 dãy bàn · 1 lối đi</p>
+          <div class="stat-grid">
+            <div class="stat-box"><strong id="studentCount">0</strong><span>Học sinh</span></div>
+            <div class="stat-box"><strong id="emptyCount">0</strong><span>Chỗ trống</span></div>
+            <div class="stat-box"><strong id="occupancyCount">0%</strong><span>Lấp đầy</span></div>
+          </div>
+          <p id="duplicateWarn" class="duplicate-warn" hidden></p>
+        </section>
+
+        <section class="side-card" aria-labelledby="layoutHeading">
+          <div class="section-heading"><h2 id="layoutHeading">Bố cục phòng học</h2><span class="hint-badge">Tự co giãn</span></div>
+          <div class="form-grid">
+            <label class="field-label">Số hàng
+              <input id="rowsInput" type="number" min="1" max="20" inputmode="numeric" value="6" />
+            </label>
+            <label class="field-label">Số cột
+              <input id="colsInput" type="number" min="1" max="20" inputmode="numeric" value="9" />
+            </label>
+          </div>
+          <label class="field-label full-field">Cột lối đi <span class="field-help">(ví dụ: 5 hoặc 4, 8)</span>
+            <input id="aisleInput" type="text" value="5" placeholder="Không có lối đi" />
+          </label>
+          <label class="field-label full-field">Kích thước bàn <span class="field-help" id="deskSizeLabel">92px</span>
+            <input id="deskSizeInput" type="range" min="64" max="132" value="92" aria-label="Kích thước bàn" />
+          </label>
+          <label class="field-label full-field">Loại ô cho chỗ đang chọn
+            <select id="cellTypeSelect" aria-label="Loại ô cho chỗ đang chọn">
+              <option value="desk">Bàn học sinh</option>
+              <option value="blocked">Ghế trống cố định</option>
+              <option value="teacher">Bàn giáo viên</option>
+              <option value="board">Bảng</option>
+              <option value="door">Cửa</option>
+              <option value="walkway">Lối đi / Khu vực</option>
+            </select>
+          </label>
+          <button type="button" class="button button-secondary button-wide" id="applyLayoutBtn">Áp dụng bố cục</button>
+          <button type="button" class="button button-ghost button-wide" id="applyCellTypeBtn">Áp dụng loại ô</button>
+          <p class="helper-text">Chọn một ô trên sơ đồ rồi đổi loại ô. Ô đặc biệt không chứa học sinh và không tham gia xáo trộn.</p>
+        </section>
+
+        <section class="side-card quick-card">
+          <div class="section-heading"><h2>Thao tác nhanh</h2></div>
+          <div class="quick-actions">
+            <button type="button" class="quick-action" id="shuffleBtn">
+              <span class="action-icon indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M4 7h3c4 0 5 10 9 10h4"/><path d="m16 13 4 4-4 4"/><path d="M4 17h3c1.35 0 2.35-1.14 3.18-2.65"/></svg></span>
+              <span><b>Xáo trộn thông minh</b><small>7 chế độ + xem trước phương án</small></span>
+            </button>
+            <button type="button" class="quick-action" id="clearBtn">
+              <span class="action-icon red"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v4M14 11v4"/></svg></span>
+              <span><b>Xóa toàn bộ tên</b><small>Không xóa cấu trúc bàn ghế</small></span>
+            </button>
+            <button type="button" class="quick-action" id="resetBtn">
+              <span class="action-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span>
+              <span><b>Khôi phục bản mẫu</b><small>Đọc lại <code>latest.json</code></small></span>
+            </button>
+          </div>
+        </section>
+
+        <section class="side-card data-card">
+          <div class="section-heading"><h2>Dữ liệu &amp; in ấn</h2></div>
+          <div class="data-actions">
+            <button type="button" class="button button-secondary" id="importBtn">Nhập JSON/CSV</button>
+            <button type="button" class="button button-secondary" id="exportJsonBtn">Xuất JSON</button>
+            <button type="button" class="button button-secondary" id="exportCsvBtn">Xuất CSV</button>
+            <button type="button" class="button button-secondary" id="exportPngBtn">Ảnh PNG</button>
+            <button type="button" class="button button-secondary" id="exportPdfBtn">PDF A4</button>
+            <button type="button" class="button button-dark" id="printBtn">In sơ đồ</button>
+          </div>
+          <input id="jsonFile" type="file" accept="application/json,.json" hidden />
+          <input id="csvFile" type="file" accept="text/csv,.csv" hidden />
+          <p class="helper-text">Nhập file luôn tạo bản sao lưu trước, không ghi đè âm thầm.</p>
+        </section>
+
+        <section class="side-card">
+          <div class="section-heading"><h2>Lịch sử</h2><button type="button" class="mini-link" id="openHistoryBtn">Xem tất cả</button></div>
+          <ul id="historyList" class="history-list" aria-live="polite"></ul>
+          <p class="helper-text">Ctrl/Cmd + Z để hoàn tác · Ctrl/Cmd + Y để làm lại. Tự động lưu (autosave).</p>
+        </section>
+      </aside>
+
+      <section class="workspace-area" aria-label="Sơ đồ chỗ ngồi">
+        <div class="workspace-toolbar">
+          <div>
+            <div class="eyebrow">SƠ ĐỒ TƯƠNG TÁC</div>
+            <h1 id="workspaceTitle">Lớp 10A8</h1>
+          </div>
+          <div class="toolbar-controls">
+            <span class="instruction desktop-only"><kbd>↕</kbd> Kéo thả để đổi chỗ · <kbd>←→↑↓</kbd> di chuyển</span>
+            <label class="zoom-control" title="Điều chỉnh độ rộng bàn ghế">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M11 8v6M8 11h6"/></svg>
+              <input id="zoomRange" type="range" min="64" max="132" value="92" aria-label="Kích thước bàn ghế" />
+            </label>
+            <button type="button" class="button button-ghost icon-button" id="fullscreenBtn" title="Toàn màn hình" aria-label="Toàn màn hình" aria-pressed="false">
+              <svg id="fullscreenIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="board-card">
+          <div class="selection-bar" id="selectionBar" hidden>
+            <span id="selectionText">Đã chọn một chỗ</span>
+            <button type="button" id="cancelSelectionBtn" aria-label="Bỏ chọn">Bỏ chọn ×</button>
+          </div>
+          <div id="diagramPrint" class="diagram-print">
+            <div class="diagram-heading">
+              <div class="school-line">NĂM HỌC <span id="schoolYear">2026 — 2027</span></div>
+              <h2 id="diagramTitle">SƠ ĐỒ LỚP 10A8</h2>
+              <div class="diagram-meta"><span id="diagramStudents">0 học sinh</span><i id="diagramMetaSep" aria-hidden="true" hidden></i><span id="diagramDate" hidden></span></div>
+            </div>
+
+            <div class="front-of-room">
+              <div class="teacher-desk"><span class="front-icon" aria-hidden="true">♙</span><span class="front-label">BÀN GIÁO VIÊN</span></div>
+              <div class="door"><span class="front-icon" aria-hidden="true">↗</span><span class="front-label">CỬA RA VÀO</span></div>
+            </div>
+
+            <div class="grid-frame">
+              <div class="grid-ruler"><span data-ruler-teacher>Bàn giáo viên</span><span data-ruler-door>Cửa ra vào</span></div>
+              <div class="grid-viewport" id="gridViewport">
+                <div id="seatGrid" class="seat-grid" role="grid" aria-label="Danh sách chỗ ngồi. Dùng phím mũi tên để di chuyển, Enter để sửa."></div>
+              </div>
+            </div>
+
+            <div class="diagram-footer">
+              <span><i class="legend-dot occupied"></i>Có học sinh</span>
+              <span><i class="legend-dot empty"></i>Chỗ trống</span>
+              <span><i class="legend-aisle"></i>Lối đi</span>
+              <span class="print-note">Sơ đồ được tạo bằng Sơ đồ lớp</span>
+            </div>
+          </div>
+        </div>
+        <p class="board-hint">Mẹo: nhấp một ô để xem chi tiết · kéo thả để đổi chỗ · nhấp đúp để sửa tên · phím mũi tên để di chuyển giữa các ô.</p>
+      </section>
+
+      <aside class="roster-panel" aria-label="Danh sách học sinh">
+        <section class="roster-card">
+          <div class="roster-head">
+            <div><div class="eyebrow">DANH SÁCH</div><h2>Học sinh</h2></div>
+            <span id="rosterCount" class="roster-count">0</span>
+          </div>
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4-4"/></svg>
+            <input id="searchInput" type="search" placeholder="Tìm học sinh…" autocomplete="off" aria-label="Tìm học sinh" />
+            <button type="button" id="clearSearchBtn" aria-label="Xóa tìm kiếm" hidden>×</button>
+          </label>
+          <label class="field-label roster-filter">Lọc danh sách
+            <select id="rosterFilter" aria-label="Lọc danh sách học sinh">
+              <option value="all">Tất cả học sinh</option>
+              <option value="pinned">Đã ghim cố định</option>
+              <option value="duplicate">Tên trùng</option>
+              <option value="empty">Chỗ trống</option>
+            </select>
+          </label>
+          <div id="rosterList" class="roster-list" aria-live="polite"></div>
+          <p id="rosterEmpty" class="roster-empty" hidden>Không tìm thấy học sinh phù hợp.</p>
+          <button type="button" class="button button-primary button-wide roster-add" id="addStudentRosterBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Thêm học sinh
+          </button>
+        </section>
+      </aside>
+    </main>
+
+    <nav class="mobile-nav" aria-label="Thao tác nhanh trên điện thoại">
+      <button type="button" id="mobileAddBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Thêm</span></button>
+      <button type="button" id="mobileShuffleBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M4 7h3c4 0 5 10 9 10h4"/><path d="m16 13 4 4-4 4"/><path d="M4 17h3c1.35 0 2.35-1.14 3.18-2.65"/></svg><span>Xáo trộn</span></button>
+      <button type="button" id="mobileExportBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span>Xuất</span></button>
+      <button type="button" id="mobileMoreBtn" aria-label="Tùy chọn khác"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Tùy chọn</span></button>
+    </nav>
+
+    <!-- Chi tiết học sinh (drawer) -->
+    <div id="detailDrawer" class="drawer-backdrop" hidden>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <button class="modal-close" type="button" id="closeDetailBtn" aria-label="Đóng chi tiết">×</button>
+        <p class="modal-kicker" id="detailPosition">CHỖ 01</p>
+        <h2 id="detailTitle">Chi tiết chỗ ngồi</h2>
+        <p class="modal-description" id="detailName">—</p>
+        <dl class="detail-list">
+          <div><dt>Số chỗ</dt><dd id="detailSeatNo">—</dd></div>
+          <div><dt>Vị trí</dt><dd id="detailPos">—</dd></div>
+          <div><dt>Loại ô</dt><dd id="detailType">Bàn học sinh</dd></div>
+          <div><dt>Trạng thái</dt><dd id="detailStatus">—</dd></div>
+        </dl>
+        <p id="detailDuplicate" class="duplicate-warn" hidden></p>
+        <div class="drawer-actions">
+          <button type="button" class="button button-primary button-wide" id="detailEditBtn">Sửa tên</button>
+          <button type="button" class="button button-secondary button-wide" id="detailPinBtn">Ghim cố định</button>
+          <button type="button" class="button button-secondary button-wide" id="detailMoveBtn">Chuyển chỗ</button>
+          <button type="button" class="button button-danger-outline button-wide" id="detailDeleteBtn">Xóa tên</button>
+        </div>
+      </aside>
+    </div>
+
+    <div id="editModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editModalTitle" hidden>
+      <form id="editForm" class="modal-card">
+        <button class="modal-close" type="button" id="closeEditBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">✦</div>
+        <p class="modal-kicker" id="editPosition">CHỖ SỐ 01</p>
+        <h2 id="editModalTitle">Cập nhật chỗ ngồi</h2>
+        <p class="modal-description">Để trống tên để chuyển chỗ này thành chỗ trống.</p>
+        <label class="field-label modal-field" for="editName">Họ và tên học sinh</label>
+        <input id="editName" type="text" placeholder="Ví dụ: Nguyễn Minh Anh" maxlength="80" autocomplete="off" />
+        <p id="editDuplicateWarn" class="duplicate-warn" hidden></p>
+        <div class="modal-actions">
+          <button type="button" id="deleteSeatBtn" class="button button-danger-outline">Xóa tên</button>
+          <span class="modal-spacer"></span>
+          <button type="button" id="cancelEditBtn" class="button button-secondary">Hủy</button>
+          <button type="submit" class="button button-primary">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Smart Randomize -->
+    <div id="randomModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="randomTitle" hidden>
+      <div class="modal-card random-card">
+        <button class="modal-close" type="button" id="closeRandomBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">⇄</div>
+        <p class="modal-kicker">SMART RANDOMIZE</p>
+        <h2 id="randomTitle">Xáo trộn thông minh</h2>
+        <p class="modal-description">Chọn chế độ, xem trước các phương án rồi mới áp dụng. Hoàn tác vẫn hoạt động sau khi áp dụng.</p>
+        <label class="field-label">Chế độ xáo trộn
+          <select id="randomMode">
+            <option value="all">1 · Random toàn bộ</option>
+            <option value="row">2 · Random theo hàng</option>
+            <option value="col">3 · Random theo cột</option>
+            <option value="group">4 · Random theo tổ (khối cột giữa lối đi)</option>
+            <option value="pinned">5 · Giữ học sinh cố định (đã ghim)</option>
+            <option value="avoid">6 · Tránh để một số học sinh cạnh nhau</option>
+            <option value="multi">7 · Tạo nhiều phương án để chọn</option>
+          </select>
+        </label>
+        <div class="form-grid">
+          <label class="field-label">Số phương án
+            <select id="randomPlans"><option>1</option><option selected>3</option><option>5</option></select>
+          </label>
+          <label class="field-label">Số lần thử tránh cặp
+            <input id="randomTries" type="number" min="1" max="200" value="40" />
+          </label>
+        </div>
+        <label class="field-label full-field">Cặp cần tránh (mỗi dòng: Tên A | Tên B)
+          <textarea id="avoidPairsInput" rows="3" placeholder="Nguyễn Văn A | Nguyễn Văn B"></textarea>
+        </label>
+        <label class="export-check"><input type="checkbox" id="keepPinnedCheck" checked /><span>Giữ nguyên học sinh đã ghim (chế độ 5)</span></label>
+        <div class="modal-actions">
+          <button type="button" class="button button-secondary" id="cancelRandomBtn">Hủy</button>
+          <span class="modal-spacer"></span>
+          <button type="button" class="button button-primary" id="generatePlansBtn">Tạo phương án</button>
+        </div>
+        <div id="plansArea" class="plans-area" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- Import -->
+    <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importTitle" hidden>
+      <div class="modal-card">
+        <button class="modal-close" type="button" id="closeImportBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">⤒</div>
+        <p class="modal-kicker">NHẬP DỮ LIỆU</p>
+        <h2 id="importTitle">Nhập JSON / CSV</h2>
+        <p class="modal-description">File được kiểm tra trước khi áp dụng. Dữ liệu hiện tại được sao lưu tự động và có thể khôi phục.</p>
+        <div class="import-actions">
+          <button type="button" class="button button-secondary" id="pickJsonBtn">Chọn file JSON</button>
+          <button type="button" class="button button-secondary" id="pickCsvBtn">Chọn file CSV</button>
+          <button type="button" class="button button-ghost" id="restoreBackupBtn">Khôi phục bản sao lưu</button>
+        </div>
+        <div id="importReport" class="import-report" aria-live="polite"></div>
+        <div class="modal-actions">
+          <button type="button" class="button button-secondary" id="cancelImportBtn">Đóng</button>
+          <span class="modal-spacer"></span>
+          <button type="button" class="button button-primary" id="applyImportBtn" disabled>Áp dụng dữ liệu nhập</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Share / QR / View Only -->
+    <div id="shareModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareTitle" hidden>
+      <div class="modal-card">
+        <button class="modal-close" type="button" id="closeShareBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">▣</div>
+        <p class="modal-kicker">CHIA SẺ SƠ ĐỒ</p>
+        <h2 id="shareTitle">Chế độ chỉ xem &amp; QR</h2>
+        <p class="modal-description">Người xem mở link chỉ xem sẽ không chỉnh sửa được. Quét QR để mở trên điện thoại.</p>
+        <label class="field-label">Link chỉ xem
+          <input id="shareUrl" type="text" readonly />
+        </label>
+        <div class="share-qr">
+          <img id="qrImg" alt="Mã QR mở sơ đồ chỉ xem" width="180" height="180" />
+          <p class="helper-text">Nếu không có Internet, hãy sao chép link và mở thủ công.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="button button-secondary" id="copyShareBtn">Sao chép link</button>
+          <button type="button" class="button button-secondary" id="toggleViewBtn">Bật/tắt chỉ xem</button>
+          <span class="modal-spacer"></span>
+          <button type="button" class="button button-primary" id="closeShareOkBtn">Xong</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div id="historyModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="historyTitle" hidden>
+      <div class="modal-card">
+        <button class="modal-close" type="button" id="closeHistoryBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">↺</div>
+        <p class="modal-kicker">LỊCH SỬ THAY ĐỔI</p>
+        <h2 id="historyTitle">Hoàn tác / Làm lại</h2>
+        <p class="modal-description">Nhấn vào một mục để quay lại trạng thái trước đó (tạo điểm khôi phục mới).</p>
+        <ul id="historyFullList" class="history-list history-full"></ul>
+        <div class="modal-actions">
+          <button type="button" class="button button-secondary" id="historyUndoBtn">Hoàn tác</button>
+          <button type="button" class="button button-secondary" id="historyRedoBtn">Làm lại</button>
+          <span class="modal-spacer"></span>
+          <button type="button" class="button button-primary" id="closeHistoryOkBtn">Xong</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+      <div class="modal-card confirm-card">
+        <div class="modal-icon warning">!</div>
+        <p class="modal-kicker">XÁC NHẬN THAO TÁC</p>
+        <h2 id="confirmTitle">Bạn có chắc không?</h2>
+        <p id="confirmMessage" class="modal-description"></p>
+        <div class="modal-actions">
+          <button type="button" id="confirmCancelBtn" class="button button-secondary">Hủy</button>
+          <button type="button" id="confirmAcceptBtn" class="button button-danger">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loadErrorModal" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="loadErrorTitle" hidden>
+      <div class="modal-card error-card">
+        <div class="modal-icon error">!</div>
+        <p class="modal-kicker">THIẾU DỮ LIỆU SƠ ĐỒ</p>
+        <h2 id="loadErrorTitle">Không tải được sơ đồ</h2>
+        <p class="modal-description">Không tải được sơ đồ, vui lòng tạo sơ đồ mới.</p>
+        <div class="modal-actions">
+          <button type="button" id="closeLoadErrorBtn" class="button button-secondary">Đóng</button>
+          <button type="button" id="createNewFromErrorBtn" class="button button-primary">Tạo sơ đồ mới</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="exportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle" hidden>
+      <form id="exportForm" class="modal-card export-card">
+        <button class="modal-close" type="button" id="closeExportBtn" aria-label="Đóng">×</button>
+        <div class="modal-icon">⤓</div>
+        <p class="modal-kicker" id="exportKindText">XUẤT FILE</p>
+        <h2 id="exportModalTitle">Chọn kiểu bố cục</h2>
+        <p class="modal-description">Tùy chọn cách trình bày cho file tải về. Lựa chọn được ghi nhớ cho lần sau.</p>
+        <label class="export-check"><input type="checkbox" id="optSeatNumbers" /><span>Hiện số thứ tự chỗ ngồi (01, 02…)</span></label>
+        <div class="export-fields">
+          <label class="field-label">Nhãn lối đi
+            <input id="optAisleLabel" type="text" maxlength="30" placeholder="Mặc định để trống" autocomplete="off" />
+          </label>
+          <label class="field-label">Nhãn bàn giáo viên
+            <input id="optTeacherLabel" type="text" maxlength="30" placeholder="Để trống để ẩn khu này" autocomplete="off" />
+          </label>
+          <label class="field-label">Nhãn cửa ra vào
+            <input id="optDoorLabel" type="text" maxlength="30" placeholder="Để trống để ẩn khu này" autocomplete="off" />
+          </label>
+        </div>
+        <label class="export-check"><input type="checkbox" id="optFooter" /><span>Hiện dòng chú thích cuối sơ đồ</span></label>
+        <div class="modal-actions">
+          <button type="button" id="cancelExportBtn" class="button button-secondary">Hủy</button>
+          <span class="modal-spacer"></span>
+          <button type="submit" id="exportAcceptBtn" class="button button-primary">Tải xuống</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="installBanner" class="install-banner" hidden>
+      <span>📲 Cài đặt ứng dụng để dùng offline</span>
+      <button type="button" class="button button-primary" id="installBtn">Cài đặt</button>
+      <button type="button" class="button button-ghost" id="dismissInstallBtn" aria-label="Đóng gợi ý cài đặt">×</button>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>
